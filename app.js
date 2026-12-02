@@ -2,6 +2,7 @@
 
 
 let selectedCity = null;
+let pressureLandGeoJson = null;
 
 const CONFIG = {
   timezone: "Asia/Tokyo",
@@ -1148,28 +1149,167 @@ function downloadCsv() {
 // 日本周辺の気圧配置・風向き（必要時だけ別API取得）
 // ============================================================
 
-const PRESSURE_COASTLINES = [
+//const PRESSURE_COASTLINES = [
   // 本州（簡易海岸線）
-  [[130.9,34.0],[132.1,34.2],[133.3,34.4],[134.6,34.6],[135.2,34.3],[136.7,34.5],
-   [138.0,34.7],[139.7,35.5],[140.7,36.5],[141.0,38.1],[141.6,40.1],[140.2,41.2],
-   [139.5,40.1],[139.0,38.8],[138.5,37.3],[137.2,36.7],[136.1,36.5],[135.1,35.6],
-   [133.5,35.5],[132.0,35.0],[130.9,34.0]],
+//  [[130.9,34.0],[132.1,34.2],[133.3,34.4],[134.6,34.6],[135.2,34.3],[136.7,34.5],
+ //  [138.0,34.7],[139.7,35.5],[140.7,36.5],[141.0,38.1],[141.6,40.1],[140.2,41.2],
+  // [139.5,40.1],[139.0,38.8],[138.5,37.3],[137.2,36.7],[136.1,36.5],[135.1,35.6],
+  // [133.5,35.5],[132.0,35.0],[130.9,34.0]],
   // 北海道
-  [[140.4,41.4],[141.1,41.8],[140.7,42.5],[141.5,43.2],[142.5,43.6],[143.5,44.2],
-   [145.2,43.4],[145.4,42.7],[144.4,42.1],[143.1,42.0],[141.8,41.4],[140.4,41.4]],
+//  [[140.4,41.4],[141.1,41.8],[140.7,42.5],[141.5,43.2],[142.5,43.6],[143.5,44.2],
+//   [145.2,43.4],[145.4,42.7],[144.4,42.1],[143.1,42.0],[141.8,41.4],[140.4,41.4]],
   // 四国
-  [[132.0,33.9],[133.0,33.5],[134.4,33.3],[134.8,34.0],[133.8,34.4],[132.6,34.3],[132.0,33.9]],
+//  [[132.0,33.9],[133.0,33.5],[134.4,33.3],[134.8,34.0],[133.8,34.4],[132.6,34.3],[132.0,33.9]],
   // 九州
-  [[129.6,33.9],[130.6,33.7],[131.4,33.2],[131.8,32.2],[131.1,31.3],[130.2,31.0],
-   [129.7,31.7],[130.0,32.6],[129.6,33.9]],
+//  [[129.6,33.9],[130.6,33.7],[131.4,33.2],[131.8,32.2],[131.1,31.3],[130.2,31.0],
+//   [129.7,31.7],[130.0,32.6],[129.6,33.9]],
   // 朝鮮半島（簡易）
-  [[126.0,34.3],[127.2,34.6],[128.3,35.2],[129.4,36.0],[129.5,37.6],[128.3,38.5],
-   [126.6,38.7],[125.5,37.8],[125.3,36.2],[126.0,34.3]],
+//  [[126.0,34.3],[127.2,34.6],[128.3,35.2],[129.4,36.0],[129.5,37.6],[128.3,38.5],
+//   [126.6,38.7],[125.5,37.8],[125.3,36.2],[126.0,34.3]],
   // 台湾
-  [[120.0,22.0],[121.0,21.9],[121.8,23.0],[121.4,24.5],[120.5,25.2],[120.0,24.0],[120.0,22.0]],
+//  [[120.0,22.0],[121.0,21.9],[121.8,23.0],[121.4,24.5],[120.5,25.2],[120.0,24.0],[120.0,22.0]],
   // 中国大陸の東岸（画面内の目安）
-  [[125.0,39.8],[123.0,39.0],[122.0,37.5],[121.0,36.0],[120.3,34.0],[121.0,31.5],[121.5,30.0],[122.0,28.5]],
-];
+//  [[125.0,39.8],[123.0,39.0],[122.0,37.5],[121.0,36.0],[120.3,34.0],[121.0,31.5],[121.5,30.0],[122.0,28.5]],
+//];
+
+
+
+
+// =================== Geojsonのデータを読み込む関数 =====================
+async function loadPressureLandMap() {
+
+  // すでに読み込んでいたら再取得しない
+  if (pressureLandGeoJson) {
+    return pressureLandGeoJson;
+  }
+
+  const response = await fetch(
+    "./assets/land_japan.geojson"
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `地図データ取得失敗: HTTP ${response.status}`
+    );
+  }
+
+  pressureLandGeoJson =
+    await response.json();
+
+  return pressureLandGeoJson;
+}
+
+
+
+function drawGeoJsonPolygon(
+  ctx,
+  rings,
+  xForLon,
+  yForLat
+) {
+
+  ctx.beginPath();
+
+  for (const ring of rings) {
+
+    ring.forEach(
+      ([lon, lat], i) => {
+
+        const x =
+          xForLon(lon);
+
+        const y =
+          yForLat(lat);
+
+        if (i === 0) {
+          ctx.moveTo(x, y);
+        } else {
+          ctx.lineTo(x, y);
+        }
+
+      }
+    );
+
+    ctx.closePath();
+  }
+
+  // 陸地はかなり透明
+  ctx.fillStyle =
+    "rgba(235,240,230,0.08)";
+
+  // 海岸線
+  ctx.strokeStyle =
+    "rgba(50,60,65,0.82)";
+
+  ctx.lineWidth = 0.9;
+
+  // 湖などの「穴」も正しく処理
+  ctx.fill("evenodd");
+
+  ctx.stroke();
+}
+
+
+function drawGeoJsonLand(
+  ctx,
+  geojson,
+  xForLon,
+  yForLat
+) {
+
+  for (
+    const feature
+    of geojson.features
+  ) {
+
+    const geometry =
+      feature.geometry;
+
+    if (!geometry) {
+      continue;
+    }
+
+    if (
+      geometry.type ===
+      "Polygon"
+    ) {
+
+      drawGeoJsonPolygon(
+        ctx,
+        geometry.coordinates,
+        xForLon,
+        yForLat
+      );
+
+    }
+
+    else if (
+      geometry.type ===
+      "MultiPolygon"
+    ) {
+
+      for (
+        const polygon
+        of geometry.coordinates
+      ) {
+
+        drawGeoJsonPolygon(
+          ctx,
+          polygon,
+          xForLon,
+          yForLat
+        );
+
+      }
+
+    }
+
+  }
+}
+
+
+
+
 
 function buildPressureGridCoordinates() {
   const lats = [];
@@ -1613,7 +1753,7 @@ function interpolatePressureGrid(payload, factor = 4) {
 }
 
 // 気圧や風向きを描画する処理
-function renderPressureWindMap(payload) {
+async function renderPressureWindMap(payload) {
   const wrap = $("pressureMapWrap");
   const canvas = $("pressureMapCanvas");
   wrap.hidden = false;
@@ -1644,6 +1784,8 @@ function renderPressureWindMap(payload) {
   const xForLon = (lon) => left + (lon - lonMin) / (lonMax - lonMin) * (right - left);
   const yForLat = (lat) => bottom - (lat - latMin) / (latMax - latMin) * (bottom - top);
 
+  const landGeoJson = await loadPressureLandMap();
+
   // 海
   ctx.fillStyle = "#eef8ff";
   ctx.fillRect(0, 0, cssWidth, cssHeight);
@@ -1653,7 +1795,16 @@ function renderPressureWindMap(payload) {
   // 気温マップ
   const heatmapRange = drawTemperatureHeatmap(ctx, payload, xForLon, yForLat,
     { left,right,top,bottom} );
-  
+
+  //精緻な海岸線
+  drawGeoJsonLand(
+    ctx,
+    landGeoJson,
+    xForLon,
+    yForLat
+  );  
+
+
   // 緯度経度グリッド
   ctx.strokeStyle = "rgba(90,120,145,0.14)";
   ctx.lineWidth = 1;
@@ -1678,17 +1829,17 @@ function renderPressureWindMap(payload) {
   ctx.strokeStyle = "rgba(55,73,83,0.70)";
   ctx.fillStyle = "rgba(223,232,221,0.55)";
   ctx.lineWidth = 1.2;
-  for (const poly of PRESSURE_COASTLINES) {
-    ctx.beginPath();
-    poly.forEach(([lon, lat], i) => {
-      const x = xForLon(lon);
-      const y = yForLat(lat);
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
+//  for (const poly of PRESSURE_COASTLINES) {
+//    ctx.beginPath();
+//    poly.forEach(([lon, lat], i) => {
+//      const x = xForLon(lon);
+//      const y = yForLat(lat);
+//      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+//    });
+//    ctx.closePath();
+ //   ctx.fill();
+ //   ctx.stroke();
+//  }
 
   // 格子値テーブル
   //const valueMap = new Map(payload.points.map((p) => [`${p.lat}|${p.lon}`, p]));
