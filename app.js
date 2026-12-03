@@ -1235,11 +1235,11 @@ function drawGeoJsonPolygon(
 
   // 陸地はかなり透明
   ctx.fillStyle =
-    "rgba(235,240,230,0.08)";
+    "rgba(220,240,230,0.2)";
 
   // 海岸線
   ctx.strokeStyle =
-    "rgba(50,60,65,0.82)";
+    "rgba(40,100,150,0.6)";
 
   ctx.lineWidth = 0.9;
 
